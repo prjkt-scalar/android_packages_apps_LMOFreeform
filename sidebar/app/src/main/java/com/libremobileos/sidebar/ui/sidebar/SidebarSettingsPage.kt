@@ -32,7 +32,7 @@ import com.libremobileos.sidebar.utils.toKey
 import com.android.settingslib.spa.widget.ui.Category
 import com.libremobileos.sidebar.R
 import com.libremobileos.sidebar.bean.SidebarAppInfo
-import com.libremobileos.sidebar.service.SidebarMonitorService
+import com.libremobileos.sidebar.service.SidebarService
 
 @Composable
 fun SidebarSettingsPage(
@@ -65,12 +65,7 @@ fun SidebarSettingsPage(
                 override val onCheckedChange: (Boolean) -> Unit = {
                     mainChecked.value = it
                     viewModel.setSidebarEnabled(it)
-                    val intent = Intent(context, SidebarMonitorService::class.java)
-                    if (it || viewModel.getAutoEnableSelectedAppsEnabled()) {
-                        context.startService(intent)
-                    } else {
-                        context.stopService(intent)
-                    }
+                    SidebarService.update(context)
                 }
             })
             
@@ -85,12 +80,7 @@ fun SidebarSettingsPage(
                     override val onCheckedChange: (Boolean) -> Unit = {
                         autoEnableChecked.value = it
                         viewModel.setAutoEnableSelectedAppsEnabled(it)
-                        val intent = Intent(context, SidebarMonitorService::class.java)
-                        if (it || mainChecked.value) {
-                            context.startService(intent)
-                        } else {
-                            context.stopService(intent)
-                        }
+                        SidebarService.update(context)
                     }
                 }
             )

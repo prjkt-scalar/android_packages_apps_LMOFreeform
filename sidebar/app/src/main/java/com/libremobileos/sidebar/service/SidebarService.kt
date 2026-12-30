@@ -122,6 +122,24 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         const val SIDELINE_POSITION_X = "sideline_position_x"
         const val SIDELINE_POSITION_Y_PORTRAIT = "sideline_position_y_portrait"
         const val SIDELINE_POSITION_Y_LANDSCAPE = "sideline_position_y_landscape"
+
+        private fun isEnabled(prefs: SharedPreferences) =
+            prefs.getBoolean(SIDELINE, false) ||
+                    prefs.getBoolean(SidebarMonitorService.KEY_AUTO_ENABLE_SELECTED_APPS, false)
+
+        /** Runs the sidebar services only while the sidebar is in use. */
+        fun update(context: Context) {
+            val prefs = context.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
+            if (isEnabled(prefs)) {
+                context.startService(Intent(context, SidebarService::class.java))
+            }
+            val monitor = Intent(context, SidebarMonitorService::class.java)
+            if (prefs.getBoolean(SidebarMonitorService.KEY_AUTO_ENABLE_SELECTED_APPS, false)) {
+                context.startService(monitor)
+            } else {
+                context.stopService(monitor)
+            }
+        }
     }
 
     override fun onBind(intent: Intent): IBinder? {
@@ -149,6 +167,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         iActivityManager.registerUserSwitchObserver(userSwitchObserver, TAG)
         
         serviceStarted = true
+        if (!isEnabled(sharedPrefs)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         isGameSpaceActive = Settings.Secure.getIntForUser(
             contentResolver, "ax_gaming_mode_active", 0, UserHandle.USER_CURRENT
@@ -207,6 +229,9 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
         when (key) {
+            SidebarMonitorService.KEY_AUTO_ENABLE_SELECTED_APPS -> {
+                if (!isEnabled(sharedPrefs)) stopSelf()
+            }
             SIDELINE -> {
                 showSideline = sharedPrefs.getBoolean(SIDELINE, false)
                 val autoEnabled = sharedPrefs.getBoolean(SidebarMonitorService.KEY_AUTO_ENABLED_TEMP, false)
@@ -217,6 +242,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 } else {
                     removeView()
                 }
+                if (!isEnabled(sharedPrefs)) stopSelf()
             }
             SidebarMonitorService.KEY_AUTO_ENABLED_TEMP -> {
                 val masterEnabled = sharedPrefs.getBoolean(SIDELINE, false)

@@ -16,31 +16,12 @@ import android.os.Build
  */
 object ForegroundAppDetector {
     private const val TAG = "ForegroundAppDetector"
-    private var lastKnownPackage = "Unknown"
-    private var lastUpdateTime = 0L
-    private const val CACHE_TIMEOUT = 500L // 500ms cache timeout
-    
+
     /**
      * Get the package name of the currently running foreground app
      */
-    fun getForegroundPackageName(context: Context): String {
-        // Use cached result if still valid
-        val currentTime = System.currentTimeMillis()
-        if (currentTime - lastUpdateTime < CACHE_TIMEOUT && lastKnownPackage != "Unknown") {
-            return lastKnownPackage
-        }
-
-        val pkg = tryGetRunningTasks(context) ?: tryUsageStats(context)
-        
-        if (pkg != null) {
-            lastKnownPackage = pkg
-            lastUpdateTime = currentTime
-            return pkg
-        }
-        
-        // Return cached value if available, otherwise "Unknown"
-        return lastKnownPackage
-    }
+    fun getForegroundPackageName(context: Context): String? =
+        tryGetRunningTasks(context) ?: tryUsageStats(context)
 
     private fun tryGetRunningTasks(context: Context): String? {
         return try {

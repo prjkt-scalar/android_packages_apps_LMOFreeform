@@ -5,13 +5,15 @@
 
 package com.libremobileos.sidebar.service
 
+import android.app.ActivityTaskManager
 import android.app.Service
+import android.app.TaskStackListener
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import androidx.core.content.edit
 import com.libremobileos.sidebar.app.SidebarApplication
 import com.libremobileos.sidebar.ui.sidebar.SidebarPerAppConfigFragment
 import com.libremobileos.sidebar.utils.ForegroundAppDetector
@@ -23,38 +25,28 @@ import com.libremobileos.sidebar.utils.Logger
  */
 class SidebarMonitorService : Service() {
     private val logger = Logger("SidebarMonitorService")
-    
-    private var handler: Handler? = null
-    private var monitorRunnable: Runnable? = null
-    private val monitorInterval = 2000L // 2 seconds
-    private var isRunning = false
-    
-    private lateinit var sharedPrefs: SharedPreferences
-    
-    private var lastForegroundApp = ""
-    private var lastSidebarState = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val updateRunnable = Runnable { updateForegroundApp() }
+    private val sharedPrefs by lazy {
+        applicationContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
+    }
+
+    private val taskStackListener = object : TaskStackListener() {
+        override fun onTaskStackChanged() {
+            handler.removeCallbacks(updateRunnable)
+            handler.post(updateRunnable)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         logger.d("onCreate")
-        
-        sharedPrefs = applicationContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
-        handler = Handler(Looper.getMainLooper())
-        
-        monitorRunnable = Runnable {
-            if (isRunning) {
-                monitorForegroundApp()
-                handler?.postDelayed(monitorRunnable!!, monitorInterval)
-            }
-        }
+        ActivityTaskManager.getService().registerTaskStackListener(taskStackListener)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         logger.d("onStartCommand")
-        if (!isRunning) {
-            isRunning = true
-            handler?.post(monitorRunnable!!)
-        }
+        updateForegroundApp()
         return START_STICKY
     }
 
@@ -63,75 +55,21 @@ class SidebarMonitorService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         logger.d("onDestroy")
-        isRunning = false
-        
-        handler?.removeCallbacks(monitorRunnable!!)
-        handler?.removeCallbacksAndMessages(null)
-        
-        lastForegroundApp = ""
-        lastSidebarState = false
-        handler = null
-        monitorRunnable = null
+        ActivityTaskManager.getService().unregisterTaskStackListener(taskStackListener)
+        handler.removeCallbacks(updateRunnable)
+        setAutoEnabled(false)
     }
 
-    private fun monitorForegroundApp() {
-        try {
-            if (!isRunning) return
-
-            val masterEnabled = sharedPrefs.getBoolean(SidebarService.SIDELINE, false)
-            
-            if (masterEnabled) {
-                return
-            }
-
-            val autoEnableEnabled = sharedPrefs.getBoolean(KEY_AUTO_ENABLE_SELECTED_APPS, false)
-            if (!autoEnableEnabled) {
-                if (lastSidebarState) {
-                    stopSidebarService()
-                    lastSidebarState = false
-                }
-                return
-            }
-
-            val foregroundPackage = ForegroundAppDetector.getForegroundPackageName(this)
-            logger.d("Foreground app: $foregroundPackage")
-
-            if (foregroundPackage != lastForegroundApp) {
-                val autoApps = sharedPrefs.getStringSet(SidebarPerAppConfigFragment.PREF_AUTO_APPS, emptySet()) ?: emptySet()
-                val shouldShow = autoApps.contains(foregroundPackage)
-
-                logger.d("Should show sidebar for $foregroundPackage: $shouldShow")
-
-                if (shouldShow && !lastSidebarState) {
-                    startSidebarService()
-                    lastSidebarState = true
-                } else if (!shouldShow && lastSidebarState) {
-                    stopSidebarService()
-                    lastSidebarState = false
-                }
-
-                lastForegroundApp = foregroundPackage
-            }
-        } catch (e: Exception) {
-            logger.e("Error in monitorForegroundApp", e)
-        }
+    private fun updateForegroundApp() {
+        val foregroundPackage = ForegroundAppDetector.getForegroundPackageName(this) ?: return
+        val autoApps = sharedPrefs.getStringSet(SidebarPerAppConfigFragment.PREF_AUTO_APPS, null)
+        logger.d("Foreground app: $foregroundPackage")
+        setAutoEnabled(autoApps?.contains(foregroundPackage) == true)
     }
 
-    private fun startSidebarService() {
-        logger.d("Starting sidebar service for auto-enable")
-        try {
-            sharedPrefs.edit().putBoolean(KEY_AUTO_ENABLED_TEMP, true).apply()
-        } catch (e: Exception) {
-            logger.e("Error starting sidebar service", e)
-        }
-    }
-
-    private fun stopSidebarService() {
-        logger.d("Stopping sidebar service for auto-enable")
-        try {
-            sharedPrefs.edit().putBoolean(KEY_AUTO_ENABLED_TEMP, false).apply()
-        } catch (e: Exception) {
-            logger.e("Error stopping sidebar service", e)
+    private fun setAutoEnabled(enabled: Boolean) {
+        if (sharedPrefs.getBoolean(KEY_AUTO_ENABLED_TEMP, false) != enabled) {
+            sharedPrefs.edit { putBoolean(KEY_AUTO_ENABLED_TEMP, enabled) }
         }
     }
 
