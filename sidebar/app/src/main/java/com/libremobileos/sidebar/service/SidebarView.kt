@@ -2,12 +2,10 @@ package com.libremobileos.sidebar.service
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
-import android.os.UserHandle
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -31,6 +29,7 @@ import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.ui.theme.SidebarMotion
 import com.libremobileos.sidebar.ui.theme.SidebarMotion.animateTo
 import com.libremobileos.sidebar.ui.theme.SidebarTheme
+import com.libremobileos.sidebar.utils.FreeformLauncher
 import com.libremobileos.sidebar.utils.Logger
 import kotlin.math.roundToInt
 
@@ -66,8 +65,6 @@ class SidebarView(
 
     companion object {
         private const val OFFSET_X = 90
-        private const val PACKAGE = "com.libremobileos.freeform"
-        private const val ACTION = "com.libremobileos.freeform.START_FREEFORM"
         private const val TAG = "SidebarView"
     }
 
@@ -111,13 +108,7 @@ class SidebarView(
     }
 
     private fun launchAppInFreeform(appInfo: AppInfo) {
-        val intent = Intent(ACTION).apply {
-            setPackage(PACKAGE)
-            putExtra("packageName", appInfo.packageName)
-            putExtra("activityName", appInfo.activityName)
-            putExtra("userId", appInfo.userId)
-        }
-        context.sendBroadcastAsUser(intent, UserHandle(UserHandle.USER_CURRENT))
+        FreeformLauncher.start(context, appInfo)
         removeView()
     }
 
